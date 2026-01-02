@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Baansarapatpon | ระบบจัดการงาน</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --todo: #95a5a6;
+            --progress: #f39c12;
+            --done: #27ae60;
+            --bg: #f4f7f6;
+        }
+
+        body { font-family: 'Tahoma', 'Segoe UI', sans-serif; background-color: var(--bg); display: flex; justify-content: center; padding: 20px; }
+        .container { background: white; width: 100%; max-width: 750px; padding: 2rem; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        
+        /* Thai Clock Styling */
+        .clock-container {
+            text-align: center;
+            background: linear-gradient(135deg, #2c3e50, #4b6584);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        #clock-time { font-size: 2.5rem; font-weight: bold; margin: 0; font-family: 'Courier New', monospace; }
+        #clock-date { font-size: 1.1rem; margin-top: 5px; opacity: 0.9; }
+
+        h2 { text-align: center; color: var(--primary); margin-top: 10px; border-bottom: 2px solid var(--accent); padding-bottom: 10px; }
+
+        .panel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+        .panel { background: #f9f9f9; padding: 12px; border-radius: 8px; border: 1px solid #eee; }
+        label { display: block; font-size: 0.85rem; font-weight: bold; margin-bottom: 5px; color: #555; }
+
+        .input-row { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; background: #fff; padding: 15px; border: 1px solid #ddd; border-radius: 10px; }
+        input, select, textarea { padding: 10px; border: 1px solid #ddd; border-radius: 6px; outline: none; font-size: 0.95rem; font-family: inherit; }
+        textarea { resize: vertical; min-height: 50px; }
+
+        button { cursor: pointer; border: none; border-radius: 6px; font-weight: bold; transition: 0.2s; }
+        .btn-add { background: var(--accent); color: white; padding: 12px; font-size: 1rem; }
+        .btn-cat { background: var(--primary); color: white; padding: 0 15px; }
+        button:hover { opacity: 0.8; }
+
+        /* Task List */
+        ul { list-style: none; padding: 0; }
+        li { 
+            background: white; border: 1px solid #eee; padding: 15px; border-radius: 10px; 
+            margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+        }
+        .task-main { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .task-title { font-weight: 600; color: var(--primary); cursor: pointer; flex: 2; font-size: 1.1rem; }
+        
+        .cat-badge { font-size: 0.75rem; background: #e1f5fe; color: #01579b; padding: 4px 10px; border-radius: 4px; }
+        
+        .status-select { font-size: 0.85rem; font-weight: bold; padding: 6px; border-radius: 4px; border: none; cursor: pointer; }
+        .status-todo { background: #dfe6e9; color: #636e72; }
+        .status-progress { background: #fff4e6; color: #d9480f; }
+        .status-done { background: #d3f9d8; color: #2b8a3e; }
+
+        .task-info { margin-top: 10px; padding: 10px; background: #fcfcfc; border-top: 1px dashed #ddd; font-size: 0.9rem; color: #666; display: none; border-radius: 0 0 6px 6px; }
+        .show-info { display: block; }
+
+        .delete-btn { background: #ff7675; color: white; padding: 6px 12px; font-size: 0.75rem; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="clock-container">
+        <div id="clock-time">00:00:00</div>
+        <div id="clock-date">กำลังโหลดวันที่...</div>
+    </div>
+
+    <h2>Baansarapatpon Dashboard</h2>
+
+    <div class="panel-grid">
+        <div class="panel">
+            <label>เพิ่มหมวดหมู่ใหม่ (Category)</label>
+            <div style="display:flex; gap:5px;">
+                <input type="text" id="new-cat-input" placeholder="เช่น บัญชี, ส่งของ">
+                <button id="add-cat-btn" class="btn-cat">+</button>
+            </div>
+        </div>
+        <div class="panel">
+            <label>เลือกหมวดหมู่</label>
+            <select id="category-select" style="width:100%"></select>
+        </div>
+    </div>
+
+    <div class="input-row">
+        <label>รายละเอียดงาน (Task)</label>
+        <input type="text" id="todo-input" placeholder="หัวข้องาน...">
+        <textarea id="todo-info" placeholder="รายละเอียดเพิ่มเติม หรือหมายเหตุ..."></textarea>
+        <button id="add-btn" class="btn-add">เพิ่มรายการงาน</button>
+    </div>
+
+    <ul id="todo-list"></ul>
+</div>
+
+<script>
+    // --- THAI LIVE CLOCK LOGIC ---
+    function updateClock() {
+        const now = new Date();
+        
+        // Time in 24h format
+        const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
+        
+        // Date in Thai Format (Buddhist Era)
+        const dateStr = now.toLocaleDateString('th-TH', { 
+            weekday: 'long', 
+            year: 'numeric', 
+            month: 'long', 
+            day: 'numeric' 
+        });
+        
+        document.getElementById('clock-time').textContent = timeStr;
+        document.getElementById('clock-date').textContent = dateStr;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // --- TASK LOGIC ---
+    const inputTitle = document.getElementById('todo-input');
+    const inputInfo = document.getElementById('todo-info');
+    const catInput = document.getElementById('new-cat-input');
+    const catSelect = document.getElementById('category-select');
+    const todoList = document.getElementById('todo-list');
+
+    let categories = ['ทั่วไป', 'เร่งด่วน', 'งานบริษัท'];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const savedCats = JSON.parse(localStorage.getItem('baans_cats'));
+        if (savedCats) categories = savedCats;
+        renderCategoryOptions();
+        loadTasks();
+    });
+
+    function renderCategoryOptions() {
+        catSelect.innerHTML = categories.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+    }
+
+    document.getElementById('add-cat-btn').addEventListener('click', () => {
+        const val = catInput.value.trim();
+        if (val && !categories.includes(val)) {
+            categories.push(val);
+            localStorage.setItem('baans_cats', JSON.stringify(categories));
+            renderCategoryOptions();
+            catInput.value = "";
+        }
+    });
+
+    function addTask() {
+        if (inputTitle.value.trim() === "") return;
+        const taskObj = {
+            id: Date.now(),
+            title: inputTitle.value,
+            info: inputInfo.value,
+            category: catSelect.value,
+            status: 'To Do'
+        };
+        createTaskElement(taskObj);
+        saveTask(taskObj);
+        inputTitle.value = "";
+        inputInfo.value = "";
+    }
+
+    function createTaskElement(task) {
+        const li = document.createElement('li');
+        li.innerHTML = `
+            <div class="task-main">
+                <span class="task-title" onclick="toggleInfo(this)">${task.title} ▾</span>
+                <span class="cat-badge">${task.category}</span>
+                <select class="status-select status-${getStatusClass(task.status)}" onchange="updateStatus(${task.id}, this)">
+                    <option value="To Do" ${task.status === 'To Do' ? 'selected' : ''}>To Do</option>
+                    <option value="In Progress" ${task.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+                    <option value="Done" ${task.status === 'Done' ? 'selected' : ''}>Done</option>
+                </select>
+                <button class="delete-btn" onclick="deleteTask(${task.id}, this)">ลบ</button>
+            </div>
+            <div class="task-info">${task.info ? task.info : '<em>ไม่มีข้อมูลเพิ่มเติม</em>'}</div>
+        `;
+        todoList.appendChild(li);
+    }
+
+    function toggleInfo(element) {
+        const infoDiv = element.parentElement.nextElementSibling;
+        infoDiv.classList.toggle('show-info');
+    }
+
+    function getStatusClass(status) {
+        if (status === 'In Progress') return 'progress';
+        if (status === 'Done') return 'done';
+        return 'todo';
+    }
+
+    function updateStatus(id, selectEl) {
+        selectEl.className = `status-select status-${getStatusClass(selectEl.value)}`;
+        let tasks = JSON.parse(localStorage.getItem('baans_tasks') || '[]');
+        tasks = tasks.map(t => t.id === id ? { ...t, status: selectEl.value } : t);
+        localStorage.setItem('baans_tasks', JSON.stringify(tasks));
+    }
+
+    function saveTask(task) {
+        const tasks = JSON.parse(localStorage.getItem('baans_tasks') || '[]');
+        tasks.push(task);
+        localStorage.setItem('baans_tasks', JSON.stringify(tasks));
+    }
+
+    function loadTasks() {
+        const tasks = JSON.parse(localStorage.getItem('baans_tasks') || '[]');
+        tasks.forEach(createTaskElement);
+    }
+
+    function deleteTask(id, el) {
+        if(confirm('คุณต้องการลบงานนี้ใช่หรือไม่?')) {
+            let tasks = JSON.parse(localStorage.getItem('baans_tasks') || '[]');
+            tasks = tasks.filter(t => t.id !== id);
+            localStorage.setItem('baans_tasks', JSON.stringify(tasks));
+            el.closest('li').remove();
+        }
+    }
+
+    document.getElementById('add-btn').addEventListener('click', addTask);
+</script>
+
+</body>
+</html>
